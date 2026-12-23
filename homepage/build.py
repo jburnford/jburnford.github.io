@@ -529,13 +529,14 @@ for a in soup.select('#projects .proj'):
     h_a = a.h4.find('a')
     links = a.select_one('.links')
     projs.append({
-        'year': int(a['data-year']), 'tags': tags, 'wip': 'proj-wip' in (a.get('class') or []),
+        'year': int(a['data-year']), 'month': int(a.get('data-month') or 0), 'tags': tags, 'wip': 'proj-wip' in (a.get('class') or []),
         'label': txt(a.select_one('.tag')), 'title': inner(h_a) if h_a else inner(a.h4),
         'href': a['href'] if a.name == 'a' else (h_a['href'] if h_a else ''),
         'desc': inner(a.p), 'stats': stats_line(a.select_one('.stats'), False),
         'links': [(x['href'], txt(x)) for x in links.find_all('a')] if links else [],
     })
-projs.sort(key=lambda p: -p['year'])   # stable: source order within a year
+projs.sort(key=lambda p: (-p['year'], -p['month']))   # newest first; undated months last in their year; else source order
+MON = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 def proj_li(p, show_year):
     lines = sorted(set(p['tags']), key=lambda k: LINES[k][1])
@@ -546,8 +547,10 @@ def proj_li(p, show_year):
     lk = ''.join(f'<a href="{esc(h)}">{esc(t)}</a>' for h, t in p['links'])
     lk = f'<p class="cardlinks">{lk}</p>' if lk else ''
     cls = ' class="wip"' if p['wip'] else ''
+    small = f'<small>{MON[p["month"]]}</small>' if p['month'] else ''
     return (f'<li data-tags="{esc(" ".join(p["tags"]))}" data-y="{p["year"]}"{cls} style="--c: var(--{lines[0]})">'
-            f'<span class="py">{p["year"] if show_year else ""}</span>'
+            f'<span class="py"><b class="yy">{p["year"] if show_year else ""}</b>'
+            f'{small}</span>'
             f'<i class="{marker}" style="--n:{len(lines)}"></i><div><h3>{title}</h3>'
             f'<p class="meta"><span class="ty">{esc(p["label"])}</span>{chips}{ip}</p>'
             f'<details class="pd"><summary>Details</summary><div><p class="desc">{p["desc"]}</p>{p["stats"]}{lk}</div></details>'
@@ -765,6 +768,8 @@ details div {{ margin-top: 6px; max-width: 70ch; color: var(--body); }}
 .projkey {{ margin: -14px 0 26px; }}
 .projkey .hoverhint {{ display: none; }}
 .projlist > li {{ padding-bottom: 18px; }}
+.projlist .py b {{ display: block; color: var(--title); }}
+.projlist .py small {{ display: block; font-size: 14px; font-weight: 400; color: var(--second); letter-spacing: .03em; }}
 .projlist h3 {{ font-size: 18px; }}
 .projlist .meta {{ margin-top: 4px; align-items: center; }}
 .projlist .ip {{ font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--second);
@@ -1069,7 +1074,7 @@ function lineFilter(chipsSel, listSel, countId, relabel) {{
     let n = 0, last = null;
     items.forEach(li => {{
       const on = f === 'all' || li.dataset.tags.split(' ').includes(f); li.classList.toggle('hide', !on); n += on;
-      if (relabel && on) {{ li.querySelector('.py').textContent = li.dataset.y === last ? '' : li.dataset.y; last = li.dataset.y; }}
+      if (relabel && on) {{ li.querySelector('.py .yy').textContent = li.dataset.y === last ? '' : li.dataset.y; last = li.dataset.y; }}
     }});
     count.textContent = n + ' of ' + items.length;
   }}
