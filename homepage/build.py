@@ -517,15 +517,55 @@ def card(a):
     return (f'<div class="card"><p class="lab">{esc(tag)}</p><h3>{title}</h3><p class="desc">{p}</p>{stats}'
             f'<p class="cardlinks">{lk}</p></div>')
 
-proj_sec = soup.select_one('#projects')
-proj_html = []
-for el in proj_sec.find_all(['div'], recursive=False):
-    cls = el.get('class') or []
-    if 'proj-subhead' in cls:
-        proj_html.append(f'<p class="sublab">{esc(txt(el.select_one(".proj-subhead-label")))}'
-                         f'<span>{esc(txt(el.select_one(".proj-subhead-meta")))}</span></p>')
-    elif 'proj-grid' in cls:
-        proj_html.append('<div class="cards">' + ''.join(card(a) for a in el.find_all(['a', 'div'], class_='proj', recursive=False)) + '</div>')
+# ------------------------------------------------------------------ projects: one timeline, details on hover
+# Every project in source.html carries data-year (when it launched) and data-tags (its research lines).
+projs = []
+for a in soup.select('#projects .proj'):
+    if not a.get('data-year') or not a.get('data-tags'):
+        sys.exit(f'project needs data-year and data-tags: {txt(a.h4)}')
+    tags = a['data-tags'].split()
+    if set(tags) - set(LINES):
+        sys.exit(f'unknown line in data-tags {tags}: {txt(a.h4)}')
+    h_a = a.h4.find('a')
+    links = a.select_one('.links')
+    projs.append({
+        'year': int(a['data-year']), 'tags': tags, 'wip': 'proj-wip' in (a.get('class') or []),
+        'label': txt(a.select_one('.tag')), 'title': inner(h_a) if h_a else inner(a.h4),
+        'href': a['href'] if a.name == 'a' else (h_a['href'] if h_a else ''),
+        'desc': inner(a.p), 'stats': stats_line(a.select_one('.stats'), False),
+        'links': [(x['href'], txt(x)) for x in links.find_all('a')] if links else [],
+    })
+projs.sort(key=lambda p: -p['year'])   # stable: source order within a year
+
+def proj_li(p, show_year):
+    lines = sorted(set(p['tags']), key=lambda k: LINES[k][1])
+    marker = 'ix' if len(lines) > 1 else 'one'
+    chips = ''.join(f'<span class="lt l-{l}-t">{esc(LINES[l][0])}</span>' for l in lines)
+    title = f'<a href="{esc(p["href"])}">{p["title"]}</a>' if p['href'] else p['title']
+    ip = '<span class="ip">In progress</span>' if p['wip'] else ''
+    lk = ''.join(f'<a href="{esc(h)}">{esc(t)}</a>' for h, t in p['links'])
+    lk = f'<p class="cardlinks">{lk}</p>' if lk else ''
+    cls = ' class="wip"' if p['wip'] else ''
+    return (f'<li data-tags="{esc(" ".join(p["tags"]))}" data-y="{p["year"]}"{cls} style="--c: var(--{lines[0]})">'
+            f'<span class="py">{p["year"] if show_year else ""}</span>'
+            f'<i class="{marker}" style="--n:{len(lines)}"></i><div><h3>{title}</h3>'
+            f'<p class="meta"><span class="ty">{esc(p["label"])}</span>{chips}{ip}</p>'
+            f'<details class="pd"><summary>Details</summary><div><p class="desc">{p["desc"]}</p>{p["stats"]}{lk}</div></details>'
+            f'</div></li>')
+
+_prev = None
+proj_items = []
+for p in projs:
+    proj_items.append(proj_li(p, p['year'] != _prev))
+    _prev = p['year']
+nwip = sum(p['wip'] for p in projs)
+proj_chips = ('<button class="chip on" data-f="all" aria-pressed="true">All lines</button>' +
+              ''.join(f'<button class="chip" data-f="{k}" aria-pressed="false" style="--c: var(--{k})"><i></i>{esc(v[0])}</button>' for k, v in LINES.items()))
+proj_html = [f'<div class="chips" id="pchips">{proj_chips}<span class="count" id="pcount"></span></div>',
+             '<p class="key projkey"><span><svg width="22" height="22"><circle cx="11" cy="11" r="7" fill="var(--station)" stroke="var(--ring)" stroke-width="3"/></svg>finished or active</span>'
+             f'<span><svg width="22" height="22"><circle cx="11" cy="11" r="7" fill="var(--station)" stroke="var(--neutral)" stroke-width="3" stroke-dasharray="3 2.5"/></svg>in progress ({nwip})</span>'
+             '<span class="hoverhint">Hover or tab to a project for details</span></p>',
+             f'<ol class="publist projlist" id="projlist">{"".join(proj_items)}</ol>']
 
 talks = soup.select_one('#talks .proj-grid')
 talks_html = '<div class="cards">' + ''.join(card(a) for a in talks.find_all(['a', 'div'], class_='proj', recursive=False)) + '</div>'
@@ -704,12 +744,12 @@ html.dark .pop {{ box-shadow: 0 10px 28px rgba(0,0,0,.5); }}
 .count {{ font-size: 14px; color: var(--second); align-self: center; margin-left: 6px; }}
 .publist {{ list-style: none; margin: 0; padding: 0; position: relative; }}
 .publist::before {{ content: ""; position: absolute; left: 95px; top: 12px; bottom: 12px; width: 5px; border-radius: 3px; background: var(--rule); }}
-.publist li {{ display: grid; grid-template-columns: 70px 50px minmax(0, 1fr); gap: 0 0; padding: 0 0 30px; position: relative; }}
-.publist li.hide {{ display: none; }}
+.publist > li {{ display: grid; grid-template-columns: 70px 50px minmax(0, 1fr); gap: 0 0; padding: 0 0 30px; position: relative; }}
+.publist > li.hide {{ display: none; }}
 .py {{ font-size: 21px; font-weight: 700; color: var(--title); text-align: right; padding-right: 4px; line-height: 1.25; }}
-.publist i {{ justify-self: center; margin-top: 2px; background: var(--station); border: 3px solid var(--ring); position: relative; z-index: 1; }}
-.publist i.one {{ width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 4px var(--ground); }}
-.publist i.ix {{ width: 20px; height: calc(20px + (var(--n) - 1) * 12px); border-radius: 10px; box-shadow: 0 0 0 4px var(--ground); }}
+.publist > li > i {{ justify-self: center; margin-top: 2px; background: var(--station); border: 3px solid var(--ring); position: relative; z-index: 1; }}
+.publist > li > i.one {{ width: 20px; height: 20px; border-radius: 50%; box-shadow: 0 0 0 4px var(--ground); }}
+.publist > li > i.ix {{ width: 20px; height: calc(20px + (var(--n) - 1) * 12px); border-radius: 10px; box-shadow: 0 0 0 4px var(--ground); }}
 .publist h3 a {{ color: var(--title); }}
 .publist h3 a:hover {{ color: var(--accent); }}
 .publist p {{ margin: 3px 0 0; font-size: 16px; }}
@@ -720,6 +760,35 @@ html.dark .pop {{ box-shadow: 0 10px 28px rgba(0,0,0,.5); }}
 details {{ margin-top: 6px; font-size: 16px; }}
 summary {{ cursor: pointer; color: var(--accent); font-weight: 700; font-size: 14px; }}
 details div {{ margin-top: 6px; max-width: 70ch; color: var(--body); }}
+
+/* ---------- projects: the publications line, details on hover ---------- */
+.projkey {{ margin: -14px 0 26px; }}
+.projkey .hoverhint {{ display: none; }}
+.projlist > li {{ padding-bottom: 18px; }}
+.projlist h3 {{ font-size: 18px; }}
+.projlist .meta {{ margin-top: 4px; align-items: center; }}
+.projlist .ip {{ font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--second);
+  border: 2px dashed var(--neutral); border-radius: 10px; padding: 0 8px; }}
+.projlist > li.wip > i {{ border-color: var(--neutral); border-style: dashed; }}
+.pd {{ margin-top: 4px; }}
+.pd > div {{ margin-top: 8px; max-width: 70ch; }}
+.pd .desc {{ margin: 0; font-size: 15px; line-height: 1.45; color: var(--body); }}
+.pd .stops {{ margin: 0; padding-top: 12px; max-width: 460px; }}
+.pd .stops b {{ font-size: 15px; }}
+.pd .plain {{ margin: 10px 0 0; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }}
+.pd .cardlinks {{ margin: 10px 0 0; display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 15px; }}
+.projlist li.wip .stops b {{ color: var(--second); }}
+@media (hover: hover) and (pointer: fine) and (min-width: 1000px) {{
+  .projlist > li > div {{ padding-right: 470px; }}
+  .projlist .pd {{ margin: 0; }}
+  .projlist .pd summary {{ display: none; }}
+  .projkey .hoverhint {{ display: inline; }}
+  .projlist .pd[open] > div {{ position: absolute; z-index: 6; right: 0; top: -10px; width: 440px; max-width: none; margin: 0;
+    padding: 14px 18px 16px; background: var(--ground); border: 1px solid var(--rule); border-left: 5px solid var(--c, var(--accent));
+    border-radius: 4px; box-shadow: 0 10px 28px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.06); }}
+  html.dark .projlist .pd[open] > div {{ box-shadow: 0 10px 28px rgba(0,0,0,.5); }}
+  .projlist > li:hover > div h3 a, .projlist > li:focus-within > div h3 a {{ color: var(--accent); }}
+}}
 
 /* ---------- cards with numbers as stations (slide 4) ---------- */
 .sublab {{ margin: 40px 0 18px; font-size: 15px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--title); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }}
@@ -798,7 +867,7 @@ footer {{ margin-top: 80px; padding-top: 18px; border-top: 1px solid var(--rule)
   .cards {{ grid-template-columns: 1fr; }}
   .contact {{ grid-template-columns: 1fr; }}
   .publist::before {{ left: 71px; }}
-  .publist li {{ grid-template-columns: 50px 42px minmax(0, 1fr); }}
+  .publist > li {{ grid-template-columns: 50px 42px minmax(0, 1fr); }}
   .py {{ font-size: 17px; }}
   .fund li {{ grid-template-columns: 62px 36px minmax(0, 1fr); }}
   .fund::before {{ left: 78px; }}
@@ -992,16 +1061,33 @@ function fitMap() {{
   if (over && !fitMap.done) {{ scroller.scrollLeft = scroller.scrollWidth; fitMap.done = true; }}
 }}
 fitMap(); addEventListener('resize', fitMap);
-// ---- publication filter by line
-const chips = [...document.querySelectorAll('#chips .chip')], items = [...document.querySelectorAll('#publist li')], count = document.getElementById('count');
-function filter(f) {{
-  chips.forEach(c => {{ const on = c.dataset.f === f; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on ? 'true' : 'false'); }});
-  let n = 0;
-  items.forEach(li => {{ const on = f === 'all' || li.dataset.tags.split(' ').includes(f); li.classList.toggle('hide', !on); n += on; }});
-  count.textContent = n + ' of ' + items.length;
+// ---- filter by line: publications and projects
+function lineFilter(chipsSel, listSel, countId, relabel) {{
+  const chips = [...document.querySelectorAll(chipsSel)], items = [...document.querySelectorAll(listSel)], count = document.getElementById(countId);
+  function filter(f) {{
+    chips.forEach(c => {{ const on = c.dataset.f === f; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on ? 'true' : 'false'); }});
+    let n = 0, last = null;
+    items.forEach(li => {{
+      const on = f === 'all' || li.dataset.tags.split(' ').includes(f); li.classList.toggle('hide', !on); n += on;
+      if (relabel && on) {{ li.querySelector('.py').textContent = li.dataset.y === last ? '' : li.dataset.y; last = li.dataset.y; }}
+    }});
+    count.textContent = n + ' of ' + items.length;
+  }}
+  chips.forEach(c => c.onclick = () => filter(c.dataset.f));
+  filter('all');
 }}
-chips.forEach(c => c.onclick = () => filter(c.dataset.f));
-filter('all');
+lineFilter('#chips .chip', '#publist > li', 'count', false);
+lineFilter('#pchips .chip', '#projlist > li', 'pcount', true);
+// ---- projects: with a mouse, a project's details open beside it on hover or keyboard focus
+const hoverQ = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 1000px)');
+document.querySelectorAll('#projlist > li').forEach(li => {{
+  const d = li.querySelector('details.pd');
+  const open = () => {{ if (hoverQ.matches) d.open = true; }}, shut = () => {{ if (hoverQ.matches) d.open = false; }};
+  li.addEventListener('mouseenter', open); li.addEventListener('mouseleave', shut);
+  li.addEventListener('focusin', open);
+  li.addEventListener('focusout', e => {{ if (!li.contains(e.relatedTarget)) shut(); }});
+}});
+addEventListener('keydown', e => {{ if (e.key === 'Escape' && hoverQ.matches) document.querySelectorAll('#projlist details.pd[open]').forEach(d => d.open = false); }});
 </script>
 </body>
 </html>

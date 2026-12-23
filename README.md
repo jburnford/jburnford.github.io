@@ -88,10 +88,10 @@ Then update the `<span class="meta" id="pubmeta">N items</span>` count and `<spa
 
 ### Add a digital project card
 
-Two grids: *Completed & Active* and *Works in Progress* (the second grid uses `class="proj proj-wip"` on each card to get the hatched background and pulsing dot).
+Cards live in `homepage/source.html`; `python3 homepage/build.py` turns them into one timeline in `index.html`, newest first, with the description and numbers shown on hover (or behind "Details" on touch screens). Every card needs `data-year` (the year it launched) and `data-tags` (its research lines: `london`, `ghost`, `settler`, `dh`, `covid`; the build stops if either is missing). Add `proj-wip` to the class for a work in progress: it gets a dashed station and an "In progress" label. Which of the two source grids a card sits in no longer matters.
 
 ```html
-<a class="proj" href="https://...">
+<a class="proj" data-year="2026" data-tags="ghost dh" href="https://...">
   <div class="tag">Category Label</div>
   <h4>Project Name</h4>
   <p>Short description.</p>
