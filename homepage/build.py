@@ -910,6 +910,7 @@ footer {{ margin-top: 80px; padding-top: 18px; border-top: 1px solid var(--rule)
         <a href="https://orcid.org/0000-0003-2004-5161">ORCID</a>
         <a href="https://hgis.usask.ca/">HGIS Lab</a>
         <a href="https://www.tandfonline.com/journals/vhim20">Historical Methods</a>
+        <a href="https://jimclifford.ca/ocr/">OCR Library</a>
       </p>
 
       <div class="mapwrap">
